@@ -1,0 +1,16 @@
+# Runtime / machine-local (never commit)
+purge-tray.log
+purge-tray-settings.json
+gcs-ip-cache.txt
+gcs-cap-apply.log
+speedtest.exe
+speedtest.md
+__pycache__/
+*.pyc
+*.pyo
+*.lnk
+*.tmp
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
