@@ -21,7 +21,7 @@ It is fighting two wars at once.
 
 War one: the **chat** you are trying to use. That traffic lives on **Cloudflare**. `cli-chat-proxy.grok.com`. `api.x.ai`. Addresses like `104.18.x` and `2606:4700::`.
 
-War two: a silent **recap / telemetry upload** to **Google Cloud Storage**. `storage.googleapis.com`. A queue that, on one real machine, hit **11.4 GB pending**. Resource Monitor lights up. The stick saturates. The chat you paid for starts saying **retrying**.
+War two: a silent **recap / telemetry upload** to **Google Cloud Storage**. `storage.googleapis.com`. A queue that, on one real machine, hit **11.4 GB pending**. Resource Monitor lights up. The uplink saturates. The chat you paid for starts saying **retrying**.
 
 Most people blame the internet.
 
@@ -55,7 +55,7 @@ You, if any of this is already in your mouth:
 - Resource Monitor shows a fat **Send** bar and you swear you are not uploading anything.
 - You pasted screenshots, PDFs-as-images, or Imagine outputs, and the session now feels radioactive.
 - You turned **privacy / coding data retention** off and still see uploads.
-- You are on **Starlink** (phone side ~150 down / ~15 up) and this PC is on a **USB home stick** (~53 down / ~23 up). The phone is not the bottleneck. This box is.
+- The phone or the ISP brochure shows a fat pipe. This workstation still chokes on upload. The pretty number is not the bottleneck. This box is.
 - You tried to “just delete the pictures” and Grok still has them in the JSONL.
 - You closed chats and the tool still said **5 live sessions**.
 - You are terrified of a Purge button after one misclick nuked more than you meant.
@@ -147,7 +147,7 @@ People ask: “How does anyone ship a large program if I cannot send a few image
 Here is the answer this repo exists to print in stone:
 
 **You can send the images.**  
-**You cannot leave them living inside the session forever as raw pixels and still expect a 15 to 23 Mbps uplink and a 200K-token live tail to stay polite.**
+**You cannot leave them living inside the session forever as raw pixels and still expect a consumer uplink and a 200K-token live tail to stay polite.**
 
 We built a sidecar.
 
@@ -155,7 +155,7 @@ Pictures older than N hours move to `~\.grok\image-sidecar\...`.
 A **Windows symlink** sits in the old path so anything still looking for `sessions\...\images\foo.png` still finds it.  
 `data:image` blobs get extracted to `image-sidecar\...\blobs\` and the JSONL line becomes `[image archived] C:\...\file.png`.  
 Recap snapshots get deleted on the same clock, once we stopped a leftover `.lock` file from vetoing the whole delete.  
-The **recap upload pipe** gets a **4.5 Mbps ceiling** (30% of a 15 Mbps uplink). Chat stays on Cloudflare. Uncapped.
+The **recap upload pipe** gets a **4.5 Mbps ceiling** (30% of a conservative 15 Mbps assume, so chat still has room). Chat stays on Cloudflare. Uncapped.
 
 Then we put it in the **system tray**, because a tool you have to remember to run is a tool you will not run.
 
@@ -167,7 +167,7 @@ Write this on the wall before you delete a config file.
 
 | Suspect | Verdict | Why |
 |---------|---------|-----|
-| The internet is down | **No** | Speed test from this PC: **53.2 down / 22.9 up**. The pipe was alive. It was **busy**. |
+| The internet is down | **No** | A speed test still returned a live pipe. It was **busy**, not dead. |
 | Too many files in the project folder | **No** | Grok does not upload your entire `E:\` tree as the chat. The pain was **session assets + JSONL + recaps**. |
 | `config.toml` syntax | **No** | Config was readable. The live damage was process count, MCP OAuth, history size, and GCS. |
 | “Grok is just thinking” | **Partly** | The model was working. The **upload queue** was the thing saturating Send. |
@@ -226,7 +226,7 @@ Jump. Search. Steal the row that matches the pain in your chest.
 | P09 | Compaction to 25K and the chat still feels huge | Compaction ≠ disk clean. Purge the disk copies. | `process_session` |
 | P10 | GCS queue in the gigabytes | 4.5 Mbps QoS + Pause firewall + recap delete | `set-grok-gcs-cap.ps1` |
 | P11 | “Are recaps my cache?” | No. They are snapshots. Safe to drop when old. | `delete_old_recaps` |
-| P12 | Starlink 150 vs PC 23 up | Cap is **30% of 15 Mbps = 4.5**, not 30% of 150 | `set-grok-gcs-cap.ps1` |
+| P12 | Brochure/phone speed vs this box | Cap is **30% of a conservative 15 Mbps = 4.5**, not 30% of the fattest number in the house | `set-grok-gcs-cap.ps1` |
 | P13 | Tempted to block Google/Cloudflare | Split the pipes. Never touch `104.18` / `2606:4700` | prefix lists |
 | P14 | Privacy off, uploads still happening | `trace_upload` + QoS. Pause hits the **current** job. | `set-grok-trace-upload.ps1` |
 | P15 | Ghost chats in the list | Prune only when **every** listed open chat is closed | `--prune-ghosts` |
@@ -386,10 +386,10 @@ If those numbers are zero and you still have 400 MB of `recap_requests`, you are
 ### P10 — The 11.4 GB GCS queue 🚚
 
 **Problem.**  
-`gcsQueuePendingBytes` in the millions-of-millions. Resource Monitor Send pegged. Chat on Cloudflare starts retrying because the **same PC** has one USB uplink and the recap truck is in the left lane.
+`gcsQueuePendingBytes` in the millions-of-millions. Resource Monitor Send pegged. Chat on Cloudflare starts retrying because the **same PC** has one uplink and the recap truck is in the left lane.
 
 **Solution.**  
-Do not cap `grok.exe` as a process. Cap **destinations** that are storage. 30% of a **15 Mbps** realistic uplink = **4.5 Mbps**. Pause adds a firewall on storage-ish ranges so the *current* job stops now.
+Do not cap `grok.exe` as a process. Cap **destinations** that are storage. 30% of a **conservative 15 Mbps** assume = **4.5 Mbps**, so the conversation still has air. Pause adds a firewall on storage-ish ranges so the *current* job stops now.
 
 **How the code solves it.**  
 `set-grok-gcs-cap.ps1` builds:
@@ -419,16 +419,16 @@ Someone (hi) will tell you recaps are “the cache” and you will refuse to del
 
 ---
 
-### P12 — Starlink 150 vs the PC’s 23 📡
+### P12 — The brochure number vs the real uplink 📡
 
 **Problem.**  
-The phone speedtest says 150 / 15. You set a cap at 30% of **150** and get **45 Mbps**. Your PC’s USB stick only has **~23 up**. The cap does nothing. You feel scammed by math.
+The phone speedtest is fat. The ISP page is fatter. You take 30% of the prettiest number and call it a cap. On this workstation the real upload is thinner, jumpy, and shared with everything else in the house. Your “45 Mbps governor” is above the pipe. Recaps still own the left lane. Chat still says retrying. You feel scammed by math.
 
 **Solution.**  
-The ceiling is a **fixed 4.5 Mbps**: 30% of a **15 Mbps** assumed uplink. Speed test on the widget is **display only**. It will not rewrite the QoS.
+The ceiling is a **fixed 4.5 Mbps**: 30% of a **conservative 15 Mbps** assume, not 30% of whatever bragged the loudest. Speed test on the widget is **display only**. It will not rewrite the QoS.
 
 **How the code solves it.**  
-Tray `Run-SpeedTest` runs official Ookla `speedtest.exe` if you drop it next to the scripts. It writes `last_down_mbps` / `last_up_mbps` into settings and says, in plain text, **“Recap cap stays 4.5 Mbps.”** `refresh-gcs-cap-from-speed.ps1` exists for people who *want* a live 30% of measured up. The installed morning/evening tasks do **not** call it. They call the fixed 15 × 30% script. That was a deliberate lock after the PC test.
+Tray `Run-SpeedTest` runs official Ookla `speedtest.exe` if you drop it next to the scripts. It writes `last_down_mbps` / `last_up_mbps` into settings and says, in plain text, **“Recap cap stays 4.5 Mbps.”** `refresh-gcs-cap-from-speed.ps1` exists if you *want* a live 30% of this box. The installed morning/evening tasks do **not** call it. They re-apply the fixed 15 × 30% ceiling. Predictable beats a pretty number.
 
 ---
 
@@ -694,7 +694,7 @@ Three belts:
 ### P30 — “I ran a speed test, why did the cap move?” 🏎️
 
 **Problem.**  
-You asked for a speed test from this PC with nothing else on the internet. Then you said **leave the cap at 4.5**. Those two sentences fight unless the test is display-only.
+You want to *see* what this box can do. You do **not** want a lucky speedtest to raise the recap ceiling and hand the uplink back to the truck. Those two jobs fight unless the test is display-only.
 
 **Solution.**  
 The test never calls `set-grok-gcs-cap.ps1`.
@@ -714,7 +714,7 @@ Let’s talk about the investment. It is free. MIT. The stack is the point.
 | Python surgeon | Files, blobs, recaps, ghosts, dry-run, self-test |
 | Sidecar + INDEX.csv | Your pictures still exist. You can open them. |
 | Symlink restore | Open chats do not go blind |
-| GCS QoS 4.5 Mbps | Recaps stop eating the USB stick |
+| GCS QoS 4.5 Mbps | Recaps stop eating the uplink |
 | Pause firewall | Current job stops **now** |
 | DNS + IP cache | Cap survives Google moving to `192.178` |
 | 9am / 9pm refresh | Drift does not get a 12-hour head start |
@@ -1004,7 +1004,15 @@ Compaction reads what Grok already summarized. Removing **old pixels from disk a
 Because chat and recap share a process and **do not** share a destination. Process QoS would make the conversation stutter. Destination QoS makes the **upload** stutter. That is the whole trick.
 
 **“Why 4.5 and not 30% of whatever I speedtest?”**  
-Because USB uplink on this class of PC jumped around and the owner said **leave it at 4.5**. Predictable beats clever. The optional refresh script is there if your house is different.
+Because the number on the speedtest is a liar in a nice suit.
+
+Phone on Wi-Fi. Laptop on the same router. ISP brochure in another tab. Three different uploads. You grab the fattest one, take 30%, and congratulate yourself.
+
+Then this workstation still has a thin, jumpy, shared uplink. Your “cap” is higher than the pipe. Recaps still own the left lane. Chat still says retrying.
+
+A fixed **4.5 Mbps** ceiling (30% of a conservative **15 Mbps** assume) leaves room for the conversation. Predictable beats clever.
+
+The optional refresh script is there if you want a live 30% of *this* box. The default machine will not chase a pretty number.
 
 **“Pause did not flip the running Grok’s config.”**  
 Correct. Config is for the **next** window. Pause is for the **network right now**. If uploads continue after Pause, you added a new GCS prefix we do not know yet. Run `Resolve-DnsName storage.googleapis.com` and open an issue with the IPs.
@@ -1081,7 +1089,7 @@ Compaction moves Layer 1 toward a summary.
 Purge moves Layer 2 pixels into the sidecar.  
 Janitor + QoS + Pause attack Layer 3.
 
-If you only compact, Layer 2 and Layer 3 keep eating the stick.  
+If you only compact, Layer 2 and Layer 3 keep eating the uplink.  
 If you only cap QoS, Layer 2 keeps refilling Layer 3.  
 If you only delete recaps, Layer 2 still has the museum.
 
@@ -1104,7 +1112,7 @@ These are not theory. These are the cuts we took while building the widget on Wi
 | Stale `.lock` files by the hundred | Grok leaves `chat_history.jsonl.lock` after close. Recap delete returned 0. | Lock blocks **JSONL rewrite** only. |
 | `142.250` + `172.217` on **firewall** | Would have kneecapped Chrome Google. | Firewall Pause uses storage-ish + live `/32` only. QoS may still include the wider Google ranges. |
 | `www.googleapis.com` as a DNS source | Resolves to `172.217` / `2001:4860`. That is general Google API, not GCS. | We resolve **storage.googleapis.com** and **storage.l.googleusercontent.com** only. |
-| Resume balloon said 45 Mbps | 30% of Starlink **download** folklore. | Every string says **4.5 Mbps**. |
+| Resume balloon said 45 Mbps | 30% of the **wrong** number (download, phone, brochure). | Every string says **4.5 Mbps**. |
 | Auto + hours 0 + Skip off | Would have been a hourly museum-wipe of **open** chats. | Auto **never** `--include-live`. |
 | Full Purge, no selection | 285 files / 66 blobs before the human finished the sentence. | Confirm dialog. Selection-first labels. |
 | Plugins: Cloudflare, Figma, Sentry, Stripe | OAuth retry storm next to a healthy model. | Remove what you do not need. Keep DevTools if you use the browser. This repo still does not edit MCP creds. |
@@ -1194,7 +1202,7 @@ If you arrived with any of these in the box, you are in the right repo.
 - Change the 4.5 Mbps ceiling because a speed test felt exciting.  
 - Ship `speedtest.exe`, your logs, or your session ids.
 
-The clock is ticking on any box that still has an 11 GB GCS queue and a 15 Mbps stick.
+The clock is ticking on any box that still has an 11 GB GCS queue and a thin uplink.
 
 Two choices.
 
